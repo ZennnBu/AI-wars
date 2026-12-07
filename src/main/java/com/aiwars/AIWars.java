@@ -61,7 +61,6 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
     private BukkitTask spawnTask;
     private BukkitTask targetTask;
 
-    private record Warrior(UUID entityId, UUID targetId) {}
     private static final class Warrior {
         private final UUID entityId;
         private UUID targetId;
