@@ -11,7 +11,9 @@ A Paper plugin for scheduled AI OG invasion events.
 - Configurable 3-hour interval and 100-warrior roster.
 - Ten configurable pre-war warnings, including the 1-hour warning.
 - Admin commands: /ai off, /ai start, /ai status, /ai stop, /ai reload.
-- Server-side combat NPCs with LT2 name tags, netherite equipment and combat effects.
+- Server-side combat NPCs with LT2 name tags, netherite equipment, enchanted sword and shield equipment.
+- Configurable high-damage, high-health OG combat stats, movement speed, follow range and knockback resistance.
+- Combat retaliation: warriors focus players who attack them, gain short combat boosts and nearby squadmates join the fight.
 - Five-warrior squads share a target and retarget together when their target goes offline or becomes unavailable.
 - Player-targeted warriors withdraw when their assigned target is defeated.
 - Warriors killed during the current war stay eliminated until the next invasion.
