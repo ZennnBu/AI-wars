@@ -2,13 +2,18 @@ settings:
   interval-hours: 3
   warriors-per-war: 100
   warrior-rank: "LT2"
-  spawn-batch-size: 5
+  spawn-batch-size: 2
   spawn-batch-delay-ticks: 20
   spawn-min-radius: 18
   spawn-max-radius: 30
-  target-refresh-ticks: 40
+  target-refresh-ticks: 60
+  ai-active-radius: 128
   target-search-radius: 160
   same-world-targets-only: true
+
+tactics:
+  # Warriors in one squad coordinate on a shared target.
+  squad-size: 5
 
 announcements:
   enabled: true
