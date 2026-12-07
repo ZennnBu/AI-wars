@@ -32,6 +32,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -49,6 +50,10 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
     private final Set<UUID> warnedMinutes = new HashSet<>();
     private final Set<UUID> lethalAiTargets = new HashSet<>();
     private final Map<Integer, UUID> squadTargets = new HashMap<>();
+    private final Map<UUID, Long> defensiveWindows = new HashMap<>();
+    private final Map<UUID, Long> lastComboHit = new HashMap<>();
+    private final Map<UUID, Integer> comboStacks = new HashMap<>();
+    private final Map<UUID, Long> nextMovementBurst = new HashMap<>();
     private int warriorSequence;
 
     private NamespacedKey warriorKey;
@@ -63,6 +68,7 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
     private BukkitTask spawnTask;
     private BukkitTask targetTask;
     private BukkitTask performanceTask;
+    private BukkitTask combatTask;
 
     private static final class Warrior {
         private final UUID entityId;
@@ -92,6 +98,7 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
         nextWarAt = System.currentTimeMillis() + intervalMillis();
         scheduleTask = Bukkit.getScheduler().runTaskTimer(this, this::tickSchedule, 20L, 20L);
         performanceTask = Bukkit.getScheduler().runTaskTimer(this, this::updateAiActivity, 40L, 40L);
+        combatTask = Bukkit.getScheduler().runTaskTimer(this, this::runCombatTactics, 5L, 5L);
         getLogger().info("AI Wars enabled. Next invasion is scheduled.");
     }
 
@@ -101,6 +108,7 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
         if (spawnTask != null) spawnTask.cancel();
         if (targetTask != null) targetTask.cancel();
         if (performanceTask != null) performanceTask.cancel();
+        if (combatTask != null) combatTask.cancel();
         removeAllWarriors();
     }
 
@@ -320,6 +328,47 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
         }
     }
 
+    private void runCombatTactics() {
+        if (!warActive) return;
+        long now = System.currentTimeMillis();
+        for (Warrior warrior : warriors.values()) {
+            Entity entity = Bukkit.getEntity(warrior.entityId);
+            if (!(entity instanceof Zombie zombie) || !zombie.isValid() || !zombie.isAware()) continue;
+            Player target = warrior.targetId == null ? null : Bukkit.getPlayer(warrior.targetId);
+            if (target == null || !target.isOnline() || target.isDead()
+                    || !target.getWorld().equals(zombie.getWorld())) continue;
+
+            double distanceSquared = zombie.getLocation().distanceSquared(target.getLocation());
+            if (distanceSquared > 8.0 * 8.0 || distanceSquared < 0.01) continue;
+
+            // Close-range lateral movement makes the NPC less stationary in sword fights.
+            long nextMove = nextMovementBurst.getOrDefault(zombie.getUniqueId(), 0L);
+            if (now >= nextMove && distanceSquared <= 6.0 * 6.0) {
+                Vector toward = target.getLocation().toVector().subtract(zombie.getLocation().toVector()).setY(0);
+                if (toward.lengthSquared() > 0.001) {
+                    toward.normalize();
+                    Vector side = new Vector(-toward.getZ(), 0, toward.getX());
+                    double sideSign = ThreadLocalRandom.current().nextBoolean() ? 1.0 : -1.0;
+                    Vector burst;
+                    if (distanceSquared < 2.8 * 2.8) {
+                        burst = toward.clone().multiply(-0.22).add(side.multiply(sideSign * 0.25));
+                    } else {
+                        burst = toward.clone().multiply(0.12).add(side.multiply(sideSign * 0.30));
+                    }
+                    burst.setY(zombie.getVelocity().getY());
+                    zombie.setVelocity(burst);
+                }
+                nextMovementBurst.put(zombie.getUniqueId(), now + ThreadLocalRandom.current().nextLong(450L, 850L));
+            }
+
+            // Short defensive windows reduce incoming damage; shield stays equipped in the offhand.
+            long defensiveUntil = defensiveWindows.getOrDefault(zombie.getUniqueId(), 0L);
+            if (now > defensiveUntil && ThreadLocalRandom.current().nextDouble() < 0.08) {
+                defensiveWindows.put(zombie.getUniqueId(), now + 450L);
+            }
+        }
+    }
+
     private void refreshTargets() {
         if (!warActive) return;
         for (Warrior warrior : new ArrayList<>(warriors.values())) {
@@ -388,9 +437,29 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
             }
         }
 
+        if (event.getEntity() instanceof Zombie defendingZombie && warriors.containsKey(defendingZombie.getUniqueId())) {
+            long defensiveUntil = defensiveWindows.getOrDefault(defendingZombie.getUniqueId(), 0L);
+            if (System.currentTimeMillis() <= defensiveUntil && event.getDamager() instanceof Player) {
+                event.setDamage(event.getDamage() * getConfig().getDouble("combat.block-damage-multiplier", 0.45));
+            }
+        }
+
         if (!(event.getEntity() instanceof Player victim) || !(event.getDamager() instanceof Zombie zombie)) return;
         Warrior warrior = warriors.get(zombie.getUniqueId());
         if (warrior == null || warrior.targetId == null || !warrior.targetId.equals(victim.getUniqueId())) return;
+
+        // Consecutive hits build a short combo chain, then reset if the pressure stops.
+        long now = System.currentTimeMillis();
+        long previousHit = lastComboHit.getOrDefault(zombie.getUniqueId(), 0L);
+        int combo = now - previousHit <= 2200L
+                ? Math.min(4, comboStacks.getOrDefault(zombie.getUniqueId(), 0) + 1) : 1;
+        lastComboHit.put(zombie.getUniqueId(), now);
+        comboStacks.put(zombie.getUniqueId(), combo);
+        if (combo >= 2) {
+            double bonus = getConfig().getDouble("combat.combo-bonus-damage", 0.75) * (combo - 1);
+            event.setDamage(event.getDamage() + bonus);
+        }
+
         if (event.getFinalDamage() >= victim.getHealth()) {
             lethalAiTargets.add(victim.getUniqueId());
         }
@@ -466,6 +535,10 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
         }
         warriors.clear();
         squadTargets.clear();
+        defensiveWindows.clear();
+        lastComboHit.clear();
+        comboStacks.clear();
+        nextMovementBurst.clear();
     }
 
     private void cleanupOldWarriors() {
