@@ -1,0 +1,15 @@
+name: AIWars
+version: 1.0.0
+main: com.aiwars.AIWars
+api-version: '1.21'
+author: Zennbu
+description: Advanced AI OG invasion events
+commands:
+  ai:
+    description: Manage AI Wars invasion events
+    usage: /ai <start|off|status|stop|reload>
+    permission: aiwars.admin
+permissions:
+  aiwars.admin:
+    description: Manage AI Wars
+    default: op
