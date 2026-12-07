@@ -7,17 +7,22 @@ A Paper plugin for scheduled AI OG invasion events.
 - Java 21
 - Maven
 
-## Current implementation
-- Configurable invasion interval and AI count (defaults: 3 hours, 100 warriors).
-- Ten configurable pre-war announcements, including the one-hour warning.
-- /ai off, /ai start, /ai status, /ai stop, /ai reload.
-- Warrior NPCs use server-side Minecraft mobs (not fake network-connected player accounts).
-- Each warrior is assigned an online player target; if the target becomes unavailable, it chooses another.
-- A warrior killed by a player is eliminated for that war.
-- A warrior despawns after its assigned target dies.
-- New invasion creates a fresh roster.
+## Implemented in the current source
+- Configurable 3-hour interval and 100-warrior roster.
+- Ten configurable pre-war warnings, including the 1-hour warning.
+- Admin commands: /ai off, /ai start, /ai status, /ai stop, /ai reload.
+- Server-side combat NPCs with LT2 name tags, netherite equipment and combat effects.
+- Five-warrior squads share a target and retarget together when their target goes offline or becomes unavailable.
+- Player-targeted warriors withdraw when their assigned target is defeated.
+- Warriors killed during the current war stay eliminated until the next invasion.
+- Spawn batching to avoid creating the full roster in one server tick.
+- Distance-based AI activity throttling: warriors outside the configured active radius pause mob AI until their target is close again.
+- Configurable settings in config.yml.
+
+## Important visual limitation
+The current combatants are optimized server-side Zombie NPCs, not true player NPCs. Actual player skins/player-shaped models need a dedicated NPC/disguise integration and its compatible server-side dependency. The current source does not claim to provide player skins.
 
 ## Build
-Run mvn -B package. The plugin JAR is created in target/.
+Run mvn -B clean package. The plugin JAR is created in target/.
 
-The GitHub Actions workflow is manual-only so builds run when the repository owner chooses.
+The GitHub Actions workflow is manual-only; run it when you are ready to check the build.
