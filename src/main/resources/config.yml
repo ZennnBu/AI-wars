@@ -19,6 +19,10 @@ combat:
   movement-speed: 0.34
   follow-range: 48.0
   knockback-resistance: 0.35
+  # Damage multiplier while the AI is in a short defensive window.
+  block-damage-multiplier: 0.45
+  # Added to consecutive hits in a combo chain (maximum four combo stages).
+  combo-bonus-damage: 0.75
 
 tactics:
   # Warriors in one squad coordinate on a shared target.
