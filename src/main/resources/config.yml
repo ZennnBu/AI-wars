@@ -11,6 +11,15 @@ settings:
   target-search-radius: 160
   same-world-targets-only: true
 
+combat:
+  # Strong OG-style PvP stats; tune these for your server balance.
+  max-health: 36.0
+  attack-damage: 11.0
+  attack-speed: 4.0
+  movement-speed: 0.34
+  follow-range: 48.0
+  knockback-resistance: 0.35
+
 tactics:
   # Warriors in one squad coordinate on a shared target.
   squad-size: 5
