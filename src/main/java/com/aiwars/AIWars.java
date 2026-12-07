@@ -48,6 +48,8 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
     private final Map<UUID, Warrior> warriors = new HashMap<>();
     private final Set<UUID> warnedMinutes = new HashSet<>();
     private final Set<UUID> lethalAiTargets = new HashSet<>();
+    private final Map<Integer, UUID> squadTargets = new HashMap<>();
+    private int warriorSequence;
 
     private NamespacedKey warriorKey;
     private NamespacedKey targetKey;
@@ -64,9 +66,11 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
     private static final class Warrior {
         private final UUID entityId;
         private UUID targetId;
-        private Warrior(UUID entityId, UUID targetId) {
+        private final int squadId;
+        private Warrior(UUID entityId, UUID targetId, int squadId) {
             this.entityId = entityId;
             this.targetId = targetId;
+            this.squadId = squadId;
         }
     }
 
@@ -138,6 +142,8 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
         spawningComplete = false;
         eliminated = 0;
         warriors.clear();
+        squadTargets.clear();
+        warriorSequence = 0;
         lethalAiTargets.clear();
         remainingToSpawn = Math.max(1, getConfig().getInt("settings.warriors-per-war", 100));
         warnedMinutes.clear();
@@ -151,8 +157,11 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
                 return;
             }
             int count = Math.min(batchSize, remainingToSpawn);
-            for (int i = 0; i < count; i++) spawnWarrior();
-            remainingToSpawn -= count;
+            int spawned = 0;
+            for (int i = 0; i < count; i++) {
+                if (spawnWarrior()) spawned++;
+            }
+            remainingToSpawn -= spawned;
             if (remainingToSpawn <= 0) {
                 spawningComplete = true;
                 if (spawnTask != null) spawnTask.cancel();
@@ -164,15 +173,19 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
         targetTask = Bukkit.getScheduler().runTaskTimer(this, this::refreshTargets, refresh, refresh);
     }
 
-    private void spawnWarrior() {
-        List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
-        if (online.isEmpty()) return;
+    private boolean spawnWarrior() {
+        if (Bukkit.getOnlinePlayers().isEmpty()) return false;
 
-        Player target = chooseTarget(null, null);
-        if (target == null) return;
+        int squadId = warriorSequence / Math.max(1, getConfig().getInt("tactics.squad-size", 5));
+        Player target = squadTargets.containsKey(squadId) ? Bukkit.getPlayer(squadTargets.get(squadId)) : null;
+        if (target == null || !target.isOnline() || target.isDead()) {
+            target = chooseTarget(null, null);
+            if (target == null) return false;
+            squadTargets.put(squadId, target.getUniqueId());
+        }
 
         Location spawn = findSpawnLocation(target);
-        if (spawn == null) return;
+        if (spawn == null) return false;
 
         Zombie zombie = spawn.getWorld().spawn(spawn, Zombie.class);
         zombie.setAdult();
@@ -187,11 +200,17 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
         zombie.getPersistentDataContainer().set(targetKey, PersistentDataType.STRING, target.getUniqueId().toString());
         equipWarrior(zombie);
         zombie.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, Integer.MAX_VALUE, 1, false, false));
+        zombie.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, Integer.MAX_VALUE, 0, false, false));
         zombie.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, Integer.MAX_VALUE, 0, false, false));
+        zombie.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE, Integer.MAX_VALUE, 0, false, false));
         zombie.setTarget(target);
 
-        warriors.put(zombie.getUniqueId(), new Warrior(zombie.getUniqueId(), target.getUniqueId()));
-        target.sendMessage(color(message("target-marked").replace("%target%", target.getName())));
+        warriorSequence++;
+        warriors.put(zombie.getUniqueId(), new Warrior(zombie.getUniqueId(), target.getUniqueId(), squadId));
+        if (warriorSequence == 1 || warriorSequence % Math.max(1, getConfig().getInt("tactics.squad-size", 5)) == 1) {
+            target.sendMessage(color(message("target-marked").replace("%target%", target.getName())));
+        }
+        return true;
     }
 
     private void equipWarrior(Zombie zombie) {
@@ -275,11 +294,21 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
                     zombie.getPersistentDataContainer().remove(targetKey);
                     continue;
                 }
-                warrior.targetId = replacement.getUniqueId();
-                zombie.getPersistentDataContainer().set(targetKey, PersistentDataType.STRING,
-                        replacement.getUniqueId().toString());
-                zombie.setTarget(replacement);
-                replacement.sendMessage(color(message("target-marked").replace("%target%", replacement.getName())));
+                UUID squadTarget = squadTargets.get(warrior.squadId);
+                if (squadTarget == null || !squadTarget.equals(replacement.getUniqueId())) {
+                    squadTargets.put(warrior.squadId, replacement.getUniqueId());
+                    for (Warrior teammate : warriors.values()) {
+                        if (teammate.squadId != warrior.squadId) continue;
+                        teammate.targetId = replacement.getUniqueId();
+                        Entity teammateEntity = Bukkit.getEntity(teammate.entityId);
+                        if (teammateEntity instanceof Zombie teammateZombie && teammateZombie.isValid()) {
+                            teammateZombie.getPersistentDataContainer().set(targetKey, PersistentDataType.STRING,
+                                    replacement.getUniqueId().toString());
+                            teammateZombie.setTarget(replacement);
+                        }
+                    }
+                    replacement.sendMessage(color(message("target-marked").replace("%target%", replacement.getName())));
+                }
             } else if (!(zombie.getTarget() instanceof Player p) || !p.getUniqueId().equals(current.getUniqueId())) {
                 zombie.setTarget(current);
             }
@@ -310,6 +339,7 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
             warriors.remove(warrior.entityId);
             withdrawn++;
         }
+        squadTargets.entrySet().removeIf(entry -> entry.getValue().equals(victim.getUniqueId()));
         broadcast(message("target-defeated").replace("%target%", victim.getName()));
         checkWarEnd();
     }
@@ -353,6 +383,7 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
         spawningComplete = true;
         remainingToSpawn = 0;
         lethalAiTargets.clear();
+        squadTargets.clear();
         if (announce) broadcast(message("stopped"));
         nextWarAt = System.currentTimeMillis() + intervalMillis();
         warnedMinutes.clear();
@@ -364,6 +395,7 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
             if (entity != null) entity.remove();
         }
         warriors.clear();
+        squadTargets.clear();
     }
 
     private void cleanupOldWarriors() {
