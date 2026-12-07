@@ -202,6 +202,7 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
         zombie.getPersistentDataContainer().set(warriorKey, PersistentDataType.BYTE, (byte) 1);
         zombie.getPersistentDataContainer().set(targetKey, PersistentDataType.STRING, target.getUniqueId().toString());
         equipWarrior(zombie);
+        tuneCombatAttributes(zombie);
         zombie.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, Integer.MAX_VALUE, 1, false, false));
         zombie.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, Integer.MAX_VALUE, 0, false, false));
         zombie.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, Integer.MAX_VALUE, 0, false, false));
@@ -225,9 +226,14 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
         ItemStack chest = new ItemStack(Material.NETHERITE_CHESTPLATE);
         ItemStack legs = new ItemStack(Material.NETHERITE_LEGGINGS);
         ItemStack boots = new ItemStack(Material.NETHERITE_BOOTS);
+        ItemStack shield = new ItemStack(Material.SHIELD);
+        sword.addUnsafeEnchantment(Enchantment.SHARPNESS, 5);
+        sword.addUnsafeEnchantment(Enchantment.FIRE_ASPECT, 1);
         for (ItemStack item : List.of(helmet, chest, legs, boots)) {
-            item.addUnsafeEnchantment(Enchantment.PROTECTION, 2);
+            item.addUnsafeEnchantment(Enchantment.PROTECTION, 3);
+            item.addUnsafeEnchantment(Enchantment.UNBREAKING, 3);
         }
+        equipment.setItemInOffHand(shield);
         equipment.setItemInMainHand(sword);
         equipment.setHelmet(helmet);
         equipment.setChestplate(chest);
@@ -238,6 +244,22 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
         equipment.setChestplateDropChance(0.0f);
         equipment.setLeggingsDropChance(0.0f);
         equipment.setBootsDropChance(0.0f);
+        equipment.setItemInOffHandDropChance(0.0f);
+    }
+
+    private void tuneCombatAttributes(Zombie zombie) {
+        setAttribute(zombie, Attribute.ATTACK_DAMAGE, 11.0);
+        setAttribute(zombie, Attribute.ATTACK_SPEED, 4.0);
+        setAttribute(zombie, Attribute.MOVEMENT_SPEED, 0.34);
+        setAttribute(zombie, Attribute.FOLLOW_RANGE, 48.0);
+        setAttribute(zombie, Attribute.MAX_HEALTH, 36.0);
+        setAttribute(zombie, Attribute.KNOCKBACK_RESISTANCE, 0.35);
+        zombie.setHealth(36.0);
+    }
+
+    private void setAttribute(LivingEntity entity, Attribute attribute, double value) {
+        var instance = entity.getAttribute(attribute);
+        if (instance != null) instance.setBaseValue(value);
     }
 
     private Location findSpawnLocation(Player target) {
@@ -337,8 +359,35 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
 
     @EventHandler
     public void onEntityDamage(EntityDamageByEntityEvent event) {
-        if (!(event.getEntity() instanceof Player victim)) return;
-        if (!(event.getDamager() instanceof Zombie zombie)) return;
+        // A player who hits an AI becomes its immediate combat focus.
+        if (event.getEntity() instanceof Zombie damagedZombie) {
+            Warrior damagedWarrior = warriors.get(damagedZombie.getUniqueId());
+            if (damagedWarrior != null && event.getDamager() instanceof Player attacker) {
+                damagedWarrior.targetId = attacker.getUniqueId();
+                damagedZombie.setTarget(attacker);
+                damagedZombie.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 80, 1, false, false));
+                damagedZombie.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 60, 1, false, false));
+                damagedZombie.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, 80, 1, false, false));
+                damagedZombie.getPersistentDataContainer().set(targetKey, PersistentDataType.STRING,
+                        attacker.getUniqueId().toString());
+
+                // Nearby squad members assist the teammate under attack.
+                double assistRangeSquared = 24.0 * 24.0;
+                for (Warrior teammate : warriors.values()) {
+                    if (teammate.squadId != damagedWarrior.squadId || teammate.entityId.equals(damagedWarrior.entityId)) continue;
+                    Entity ally = Bukkit.getEntity(teammate.entityId);
+                    if (ally instanceof Zombie allyZombie && allyZombie.isValid()
+                            && allyZombie.getWorld().equals(damagedZombie.getWorld())
+                            && allyZombie.getLocation().distanceSquared(damagedZombie.getLocation()) <= assistRangeSquared) {
+                        teammate.targetId = attacker.getUniqueId();
+                        allyZombie.setTarget(attacker);
+                        allyZombie.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, 1, false, false));
+                    }
+                }
+            }
+        }
+
+        if (!(event.getEntity() instanceof Player victim) || !(event.getDamager() instanceof Zombie zombie)) return;
         Warrior warrior = warriors.get(zombie.getUniqueId());
         if (warrior == null || warrior.targetId == null || !warrior.targetId.equals(victim.getUniqueId())) return;
         if (event.getFinalDamage() >= victim.getHealth()) {
