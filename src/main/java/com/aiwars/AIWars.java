@@ -62,6 +62,7 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
     private BukkitTask scheduleTask;
     private BukkitTask spawnTask;
     private BukkitTask targetTask;
+    private BukkitTask performanceTask;
 
     private static final class Warrior {
         private final UUID entityId;
@@ -90,6 +91,7 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
 
         nextWarAt = System.currentTimeMillis() + intervalMillis();
         scheduleTask = Bukkit.getScheduler().runTaskTimer(this, this::tickSchedule, 20L, 20L);
+        performanceTask = Bukkit.getScheduler().runTaskTimer(this, this::updateAiActivity, 40L, 40L);
         getLogger().info("AI Wars enabled. Next invasion is scheduled.");
     }
 
@@ -98,6 +100,7 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
         if (scheduleTask != null) scheduleTask.cancel();
         if (spawnTask != null) spawnTask.cancel();
         if (targetTask != null) targetTask.cancel();
+        if (performanceTask != null) performanceTask.cancel();
         removeAllWarriors();
     }
 
@@ -275,6 +278,23 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
         List<Player> leastTargeted = candidates.stream()
                 .filter(p -> load.getOrDefault(p.getUniqueId(), 0) == lowest).toList();
         return leastTargeted.get(ThreadLocalRandom.current().nextInt(leastTargeted.size()));
+    }
+
+    private void updateAiActivity() {
+        if (!warActive) return;
+        double radius = Math.max(32.0, getConfig().getDouble("settings.ai-active-radius", 128.0));
+        double radiusSquared = radius * radius;
+        for (Warrior warrior : warriors.values()) {
+            Entity entity = Bukkit.getEntity(warrior.entityId);
+            if (!(entity instanceof Zombie zombie) || !zombie.isValid()) continue;
+            Player target = warrior.targetId == null ? null : Bukkit.getPlayer(warrior.targetId);
+            boolean nearby = target != null && target.isOnline() && !target.isDead()
+                    && target.getWorld().equals(zombie.getWorld())
+                    && target.getLocation().distanceSquared(zombie.getLocation()) <= radiusSquared;
+            zombie.setAware(nearby);
+            if (nearby && zombie.getTarget() != target) zombie.setTarget(target);
+            if (!nearby) zombie.setTarget(null);
+        }
     }
 
     private void refreshTargets() {
