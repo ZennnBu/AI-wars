@@ -248,13 +248,14 @@ public final class AIWars extends JavaPlugin implements Listener, CommandExecuto
     }
 
     private void tuneCombatAttributes(Zombie zombie) {
-        setAttribute(zombie, Attribute.ATTACK_DAMAGE, 11.0);
-        setAttribute(zombie, Attribute.ATTACK_SPEED, 4.0);
-        setAttribute(zombie, Attribute.MOVEMENT_SPEED, 0.34);
-        setAttribute(zombie, Attribute.FOLLOW_RANGE, 48.0);
-        setAttribute(zombie, Attribute.MAX_HEALTH, 36.0);
-        setAttribute(zombie, Attribute.KNOCKBACK_RESISTANCE, 0.35);
-        zombie.setHealth(36.0);
+        double maxHealth = Math.max(20.0, getConfig().getDouble("combat.max-health", 36.0));
+        setAttribute(zombie, Attribute.ATTACK_DAMAGE, getConfig().getDouble("combat.attack-damage", 11.0));
+        setAttribute(zombie, Attribute.ATTACK_SPEED, getConfig().getDouble("combat.attack-speed", 4.0));
+        setAttribute(zombie, Attribute.MOVEMENT_SPEED, getConfig().getDouble("combat.movement-speed", 0.34));
+        setAttribute(zombie, Attribute.FOLLOW_RANGE, getConfig().getDouble("combat.follow-range", 48.0));
+        setAttribute(zombie, Attribute.MAX_HEALTH, maxHealth);
+        setAttribute(zombie, Attribute.KNOCKBACK_RESISTANCE, getConfig().getDouble("combat.knockback-resistance", 0.35));
+        zombie.setHealth(maxHealth);
     }
 
     private void setAttribute(LivingEntity entity, Attribute attribute, double value) {
