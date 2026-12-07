@@ -4,6 +4,7 @@ main: com.aiwars.AIWars
 api-version: '1.21'
 author: Zennbu
 description: Advanced AI OG invasion events
+depend: [Citizens]
 commands:
   ai:
     description: Manage AI Wars invasion events
