@@ -1,0 +1,53 @@
+settings:
+  interval-hours: 3
+  warriors-per-war: 100
+  warrior-rank: "LT2"
+  spawn-batch-size: 5
+  spawn-batch-delay-ticks: 20
+  spawn-min-radius: 18
+  spawn-max-radius: 30
+  target-refresh-ticks: 40
+  target-search-radius: 160
+  same-world-targets-only: true
+
+announcements:
+  enabled: true
+  warnings:
+    - minutes: 60
+      message: "&6&lAI WARS &8» &e1 hour remains until the OG invasion!"
+    - minutes: 45
+      message: "&6&lAI WARS &8» &e45 minutes remain. Prepare your gear!"
+    - minutes: 30
+      message: "&6&lAI WARS &8» &e30 minutes remain. The warriors are approaching."
+    - minutes: 20
+      message: "&6&lAI WARS &8» &e20 minutes remain!"
+    - minutes: 15
+      message: "&6&lAI WARS &8» &e15 minutes remain. Stay alert!"
+    - minutes: 10
+      message: "&6&lAI WARS &8» &e10 minutes remain!"
+    - minutes: 5
+      message: "&c&lWARNING &8» &eAI invasion begins in 5 minutes!"
+    - minutes: 3
+      message: "&c&lWARNING &8» &e3 minutes until invasion!"
+    - minutes: 2
+      message: "&c&lWARNING &8» &e2 minutes until invasion!"
+    - minutes: 1
+      message: "&4&lDANGER &8» &cAI OGs arrive in 1 minute!"
+
+messages:
+  prefix: "&8[&6AI Wars&8] "
+  disabled: "&cAI spawning is OFF. Use /ai start to enable it."
+  enabled: "&aAI spawning is ON."
+  already-enabled: "&eAI spawning is already enabled."
+  already-disabled: "&eAI spawning is already disabled."
+  no-permission: "&cYou don't have permission."
+  usage: "&eUsage: /ai <start|off|status|stop|reload>"
+  status: "&eAI system: &f%enabled% &8| &eWar: &f%war% &8| &eAlive: &f%alive% &8| &eEliminated: &f%eliminated%"
+  stopped: "&cCurrent invasion stopped."
+  no-war: "&eThere is no active invasion."
+  war-start: "&6&lAI WARS &8» &c100 OG warriors have invaded! Defend your SMP!"
+  war-end: "&aThe invasion has ended. Survivors: &f%alive% &8| &cEliminated: &f%eliminated%"
+  target-marked: "&c&lTARGET MARKED &8» &f%target% &chas been selected by an AI OG!"
+  target-defeated: "&4&lTARGET ELIMINATED &8» &c%target% was defeated. The hunting AI has withdrawn."
+  warrior-eliminated: "&a%player% eliminated an AI OG warrior!"
+  no-players: "&eAI Wars is waiting for at least one online player."
